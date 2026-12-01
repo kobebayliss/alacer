@@ -113,7 +113,7 @@ static void sendOrder(const OrderIntent& intent, std::atomic<PositionView>& posi
 	std::string id = generateRequestId();
 	uint64_t timestamp = getTimestampMillis();
 	std::unordered_map<std::string, Order>& ordersMap = orders[static_cast<size_t>(intent.side)];
-	ordersMap.try_emplace(id, intent.side, OrderState::PENDING_NEW, false, intent.price, intent.volume, 0, timestamp, timestamp);
+	ordersMap.try_emplace(id, intent.price, intent.volume, 0, timestamp, timestamp, intent.side, OrderState::PENDING_NEW, false);
 	if (intent.side == Side::BUY) {
 		position.workingBuyQty += intent.volume;
 	} else {
@@ -130,7 +130,7 @@ static void sendOrder(const OrderIntent& intent, std::atomic<PositionView>& posi
 static void cancelOpenOrders(OrderIntent intent, SPSCQueue<OrderRequest, CAPACITY>& sendQueue) {
 	if ((intent.side == Side::BUY && position.workingBuyQty < EPSILON) || (intent.side == Side::SELL && position.workingSellQty < EPSILON)) return;
 	if ((intent.side == Side::BUY && position.workingSellQty < EPSILON) || (intent.side == Side::SELL && position.workingBuyQty < EPSILON)) {
-		OrderIntent cancelAllIntent{0, 0, IntentType::CANCEL_ALL, Side::BUY}; // side here is a placeholder
+		OrderIntent cancelAllIntent{0, 0, intent.timestamp, Side::BUY, IntentType::CANCEL_ALL}; // side here is a placeholder
 		OrderRequest cancelAllRequest{cancelAllIntent, {}};
 		if (!sendQueue.try_push(cancelAllRequest)) {
 			std::cout << "send queue is full.\n";

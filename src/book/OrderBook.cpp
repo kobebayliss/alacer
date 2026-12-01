@@ -1,3 +1,4 @@
+#include <atomic>
 #include <format>
 #include <mutex>
 #include <stdexcept>
@@ -104,7 +105,8 @@ double OrderBook::get_volume_at_price(double price, Side side) const {
 	return it->second.volume;
 }
 
-void OrderBook::notify_update() {
+void OrderBook::notify_update(const std::chrono::steady_clock::time_point& updateTime) {
+	lastUpdateTime.store(updateTime, std::memory_order_relaxed);
 	updated.store(true, std::memory_order_release);
 	updated.notify_one();
 }

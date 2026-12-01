@@ -35,7 +35,7 @@ uint64_t bookUpdater(SPSCQueue<RawMessage, CAPACITY> &eventQueue, OrderBook &ob,
 		add_to_orderbook(ob, document["a"], Side::SELL);
 		last_update_id = u;
 		// notify strategy thread of book update
-		ob.notify_update();
+		ob.notify_update(raw->timestamp);
 	}
 	return consumed;
 }

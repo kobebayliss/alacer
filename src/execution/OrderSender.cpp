@@ -1,3 +1,4 @@
+#include <chrono>
 #include <fstream>
 #include <cpr/cpr.h>
 #include <iostream>
@@ -20,6 +21,7 @@ void orderSender(SPSCQueue<OrderRequest, CAPACITY>& sendQueue, std::atomic<bool>
 		const OrderIntent& intent = orderDetails->intent;
 		const std::string timestamp = std::to_string(getTimestampMillis());
 		cpr::Response r;
+		uint64_t timeElapsed = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - intent.timestamp).count();
 		switch (intent.type) {
 			case IntentType::PLACE: {
 				std::string queryString =
@@ -64,7 +66,7 @@ void orderSender(SPSCQueue<OrderRequest, CAPACITY>& sendQueue, std::atomic<bool>
 				break;
 			}
 		}
-		outputFile << r.text << '\n';
+		outputFile << r.text << '\n' << "MARKET UPDATE TO ORDER SENT: " << timeElapsed << "µs\n";
 	}
 	outputFile.close();
 }

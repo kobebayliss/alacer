@@ -1,4 +1,5 @@
 #include <atomic>
+#include <chrono>
 #include <optional>
 #include <cstring>
 #include <memory.h>
@@ -32,6 +33,7 @@ namespace EventHandler {
 			return;
 		}
 		RawMessage raw{};
+		raw.timestamp = std::chrono::steady_clock::now();
 		raw.length = std::min(msg->str.size(), sizeof(raw.data));
 		memcpy(raw.data, msg->str.data(), raw.length);
 		if (!eventQueue.try_push(raw)) {

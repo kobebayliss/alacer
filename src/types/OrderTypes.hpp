@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <chrono>
 #include "Side.hpp"
 
 enum class IntentType : uint8_t { PLACE, CANCEL, CANCEL_ALL };
@@ -10,21 +11,22 @@ constexpr double EPSILON = 1e-9;
 
 
 struct Order {
-	Side side;
-	OrderState state = OrderState::PENDING_NEW;
-	bool cancelRequested = false;
 	double price;
 	double volume;
 	double filledVolume = 0;
 	uint64_t createdTimestamp;
 	uint64_t lastUpdateTimestamp;
+	Side side;
+	OrderState state = OrderState::PENDING_NEW;
+	bool cancelRequested = false;
 };
 
 struct OrderIntent {
 	double price;
 	double volume;
-	IntentType type;
+	std::chrono::steady_clock::time_point timestamp;
 	Side side;
+	IntentType type;
 };
 
 struct OrderRequest {
@@ -33,11 +35,11 @@ struct OrderRequest {
 };
 
 struct OrderUpdate {
-	Side side;
-	OrderState newState;
 	double filledPrice;
 	double totalFilledVolume;
 	uint64_t timestamp;
+	Side side;
+	OrderState newState;
 	char clientOrderId[CLIENT_ORDER_ID_LENGTH];
 };
 

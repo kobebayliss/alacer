@@ -1,6 +1,7 @@
 #include "Strategy.hpp"
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <iostream>
 #include <thread>
 
@@ -19,6 +20,7 @@ void strategyLoop(OrderBook &ob, SPSCQueue<OrderIntent, CAPACITY>& intentQueue, 
 	Regime regime = Regime::NEUTRAL;
 	while (running) {
 		ob.updated.wait(false, std::memory_order_acquire);
+		std::chrono::steady_clock::time_point lastUpdateTime = ob.lastUpdateTime.load(std::memory_order_relaxed);
 		ob.updated.store(false, std::memory_order_relaxed);
 		if (!running) [[unlikely]] break;
 
@@ -39,7 +41,7 @@ void strategyLoop(OrderBook &ob, SPSCQueue<OrderIntent, CAPACITY>& intentQueue, 
 			targetPosition = MAX_POSITION * signalStrength;
 			if (regime != Regime::BULLISH) {
 				if (snapshot.workingSellQty > EPSILON) {
-					OrderIntent cancelSellOrders{0, 0, IntentType::CANCEL, Side::SELL};
+					OrderIntent cancelSellOrders{0, 0, lastUpdateTime, Side::SELL, IntentType::CANCEL};
 					if (!intentQueue.try_push(cancelSellOrders)) {
 						std::cout << "QUEUE FULL: DROPPING ORDER.\n";
 					} 
@@ -50,7 +52,7 @@ void strategyLoop(OrderBook &ob, SPSCQueue<OrderIntent, CAPACITY>& intentQueue, 
 			targetPosition = 0;
 			if (regime != Regime::BEARISH) {
 				if (snapshot.workingBuyQty > EPSILON) {
-					OrderIntent cancelBuyOrders{0, 0, IntentType::CANCEL, Side::BUY};
+					OrderIntent cancelBuyOrders{0, 0, lastUpdateTime, Side::BUY, IntentType::CANCEL};
 					if (!intentQueue.try_push(cancelBuyOrders)) {
 						std::cout << "QUEUE FULL: DROPPING ORDER.\n";
 					} 
@@ -70,7 +72,7 @@ void strategyLoop(OrderBook &ob, SPSCQueue<OrderIntent, CAPACITY>& intentQueue, 
 			double qty = std::min({diff, top_k_asks.first[0].second * LIQ_FRACTION});
 			qty = std::floor(qty / QTY_STEP + EPSILON) * QTY_STEP;
 			if (qty < MIN_ORDER_QTY || qty * price < MIN_NOTIONAL) continue;
-			OrderIntent orderDetails{price, qty, IntentType::PLACE, Side::BUY};
+			OrderIntent orderDetails{price, qty, lastUpdateTime, Side::BUY, IntentType::PLACE};
 			if (!intentQueue.try_push(orderDetails)) {
 				std::cout << "QUEUE FULL: DROPPING ORDER.\n";
 			} 
@@ -81,12 +83,11 @@ void strategyLoop(OrderBook &ob, SPSCQueue<OrderIntent, CAPACITY>& intentQueue, 
 			double qty = std::min({-diff, sellable, top_k_bids.first[0].second * LIQ_FRACTION});
 			qty = std::floor(qty / QTY_STEP + EPSILON) * QTY_STEP;
 			if (qty < MIN_ORDER_QTY || qty * price < MIN_NOTIONAL) continue;
-			OrderIntent orderDetails{price, qty, IntentType::PLACE, Side::SELL};
+			OrderIntent orderDetails{price, qty, lastUpdateTime, Side::SELL, IntentType::PLACE};
 			if (!intentQueue.try_push(orderDetails)) {
 				std::cout << "QUEUE FULL: DROPPING ORDER.\n";
 			} 
 		}
 		std::cout << "imb=" << imbalance << "\ndepth=" << depth << "\ntarget position=" << targetPosition << '\n';
-		std::this_thread::sleep_for(std::chrono::milliseconds(250)); // for debugging
 	}
 }
