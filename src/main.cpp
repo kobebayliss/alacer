@@ -9,6 +9,7 @@
 #include <future>
 #include <thread>
 #include <utility>
+#include <chrono>
 #include "backtesting/BacktestDataFeed.hpp"
 #include "book/OrderBookBuilder.hpp"
 #include "book/OrderBook.hpp"
@@ -19,6 +20,7 @@
 #include "types/SPSCQueue.hpp"
 #include "types/RawMessage.hpp"
 #include "types/OrderTypes.hpp"
+#include "types/Stopwatch.hpp"
 #include "types/WebSocketClient.hpp"
 #include "feed/BookUpdater.hpp"
 #include "execution/Strategy.hpp"
@@ -155,10 +157,11 @@ static void runLive(OrderBook& ob, SPSCQueue<RawMessage, CAPACITY>& eventQueue, 
 	bool subscribed = false;
 	WebSocketClient* userDataStreamPtr = nullptr;
 	std::ofstream outputFile("data/updates.txt");
+	Stopwatch stopwatch;
 	WebSocketClient userDataStream("wss://ws-api.testnet.binance.vision:443/ws-api/v3", "data/userdata.json",
-		[&updateQueue, &subscribed, &userDataStreamPtr, &outputFile](const ix::WebSocketMessagePtr& msg) {
+		[&](const ix::WebSocketMessagePtr& msg) {
 			if (subscribed) {
-				EventHandler::handleUserDataUpdate(msg, updateQueue, outputFile);
+				EventHandler::handleUserDataUpdate(msg, updateQueue, outputFile, stopwatch);
 			} else {
 				if (msg->type == ix::WebSocketMessageType::Message) {
 					rapidjson::Document doc;

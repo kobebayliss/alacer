@@ -38,7 +38,7 @@ namespace EventHandler {
 			std::cout << "QUEUE FULL: DROPPING MESSAGE.\n";
 		}
 	}
-	void handleUserDataUpdate(const ix::WebSocketMessagePtr& msg, SPSCQueue<OrderUpdate, CAPACITY>& updateQueue, std::ofstream& outputFile) { 
+	void handleUserDataUpdate(const ix::WebSocketMessagePtr& msg, SPSCQueue<OrderUpdate, CAPACITY>& updateQueue, std::ofstream& outputFile, Stopwatch& benchmarkClock) { 
 		if (msg->type != ix::WebSocketMessageType::Message) return;
 		rapidjson::Document doc;
 		doc.Parse(msg->str.c_str());
