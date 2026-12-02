@@ -2,7 +2,6 @@
 #include <atomic>
 #include <cstdint>
 #include <new>
-#include <optional>
 #include <bit>
 #include <memory>
 
@@ -31,28 +30,6 @@ public:
 	SPSCQueue (SPSCQueue&& other) = delete;
 	SPSCQueue& operator=(SPSCQueue&& other) = delete;
 
-	[[nodiscard]] bool tryPush(const T& item) noexcept {
-		uint64_t h = head.load(std::memory_order_relaxed);
-		if (h - tailCached == roundedCapacity) {
-			tailCached = tail.load(std::memory_order_acquire);
-			if (h - tailCached == roundedCapacity) return false;
-		}
-		buffer[h & (roundedCapacity - 1)] = item;
-		head.store(h + 1, std::memory_order_release);
-		return true;
-	}
-	[[nodiscard]] std::optional<T> tryPop() noexcept {
-		uint64_t t = tail.load(std::memory_order_relaxed);
-		if (t == headCached) {
-			headCached = head.load(std::memory_order_acquire);
-			if (t == headCached) {
-				return std::nullopt;
-			}
-		}
-		T item = buffer[t & (roundedCapacity - 1)];
-		tail.store(t + 1, std::memory_order_release);
-		return item;
-	}
 	[[nodiscard]] T* claim() noexcept {
 		uint64_t h = head.load(std::memory_order_relaxed);
 		if (h - tailCached == roundedCapacity) {

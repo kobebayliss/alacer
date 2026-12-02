@@ -14,7 +14,7 @@ void orderSender(SPSCQueue<OrderRequest, CAPACITY>& sendQueue, std::atomic<bool>
 	std::ofstream outputFile("data/trades.txt");
 	cpr::Header header{{"X-MBX-APIKEY", getBinanceKeys()[0]}};
 	while (running) {
-		auto orderDetails = sendQueue.tryPop();
+		const OrderRequest* orderDetails = sendQueue.front();
 		if (!orderDetails) {
 			continue; // empty
 		}
@@ -67,6 +67,7 @@ void orderSender(SPSCQueue<OrderRequest, CAPACITY>& sendQueue, std::atomic<bool>
 			}
 		}
 		outputFile << r.text << '\n' << "MARKET UPDATE TO ORDER SENT: " << timeElapsed << "µs\n";
+		sendQueue.pop();  // release the slot only after we're done reading it
 	}
 	outputFile.close();
 }

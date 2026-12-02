@@ -108,8 +108,12 @@ static void applyUpdate(const OrderUpdate& update) {
 static void sendOrder(const OrderIntent& intent, std::atomic<PositionView>& positionView, SPSCQueue<OrderRequest, CAPACITY>& sendQueue) {
 	// decide if we still want to execute order
 	// hands off order details to network sender thread to not block order manager
-	// construct actual uuid first
-	OrderRequest request{};
+	// claim the send slot first so a full queue never leaves a registered order that was never sent
+	OrderRequest* request = sendQueue.claim();
+	if (!request) {
+		std::cout << "send queue is full.\n";
+		return;
+	}
 	std::string id = generateRequestId();
 	uint64_t timestamp = getTimestampMillis();
 	std::unordered_map<std::string, Order>& ordersMap = orders[static_cast<size_t>(intent.side)];
@@ -120,22 +124,21 @@ static void sendOrder(const OrderIntent& intent, std::atomic<PositionView>& posi
 		position.workingSellQty += intent.volume;
 	}
 	positionView.store(PositionView{position.quantityHeld, position.workingBuyQty, position.workingSellQty}, std::memory_order_release);
-	request.intent = intent;
-	memcpy(request.clientOrderId, id.c_str(), id.size() + 1);
-	if (!sendQueue.tryPush(request)) {
-		std::cout << "send queue is full.\n";
-	}
+	request->intent = intent;
+	memcpy(request->clientOrderId, id.c_str(), id.size() + 1);
+	sendQueue.publish();
 }
 
-static void cancelOpenOrders(OrderIntent intent, SPSCQueue<OrderRequest, CAPACITY>& sendQueue) {
+static void cancelOpenOrders(const OrderIntent& intent, SPSCQueue<OrderRequest, CAPACITY>& sendQueue) {
 	if ((intent.side == Side::BUY && position.workingBuyQty < EPSILON) || (intent.side == Side::SELL && position.workingSellQty < EPSILON)) return;
 	if ((intent.side == Side::BUY && position.workingSellQty < EPSILON) || (intent.side == Side::SELL && position.workingBuyQty < EPSILON)) {
-		OrderIntent cancelAllIntent{0, 0, intent.timestamp, Side::BUY, IntentType::CANCEL_ALL}; // side here is a placeholder
-		OrderRequest cancelAllRequest{cancelAllIntent, {}};
-		if (!sendQueue.tryPush(cancelAllRequest)) {
+		OrderRequest* cancelAllRequest = sendQueue.claim();
+		if (!cancelAllRequest) {
 			std::cout << "send queue is full.\n";
 			return;
 		}
+		*cancelAllRequest = OrderRequest{OrderIntent{0, 0, intent.timestamp, Side::BUY, IntentType::CANCEL_ALL}, {}}; // side here is a placeholder
+		sendQueue.publish();
 		for (auto& [id, order] : orders[0]) {
 			order.cancelRequested = true;
 		}
@@ -148,13 +151,14 @@ static void cancelOpenOrders(OrderIntent intent, SPSCQueue<OrderRequest, CAPACIT
 	for (auto& [id, order] : ordersMap) {
 		bool& cancelRequested = order.cancelRequested;
 		if (cancelRequested) continue;
-		OrderRequest cancelRequest{};
-		cancelRequest.intent = intent;
-		memcpy(cancelRequest.clientOrderId, id.c_str(), id.size() + 1);
-		if (!sendQueue.tryPush(cancelRequest)) {
+		OrderRequest* cancelRequest = sendQueue.claim();
+		if (!cancelRequest) {
 			std::cout << "send queue is full.\n";
 			return;
 		}
+		cancelRequest->intent = intent;
+		memcpy(cancelRequest->clientOrderId, id.c_str(), id.size() + 1);
+		sendQueue.publish();
 		cancelRequested = true;
 	}
 }
@@ -168,8 +172,9 @@ void orderManager(SPSCQueue<OrderIntent, CAPACITY>& intentQueue, SPSCQueue<Order
 	if (!positionLog.is_open()) std::cerr << "Failed to open data/position.txt\n";
 	while (running) {
 		updated = false;
-		while (auto update = updateQueue.tryPop()) {
+		while (const OrderUpdate* update = updateQueue.front()) {
 			applyUpdate(*update);
+			updateQueue.pop();
 			updated = true;
 		}
 		if (updated) {
@@ -178,15 +183,15 @@ void orderManager(SPSCQueue<OrderIntent, CAPACITY>& intentQueue, SPSCQueue<Order
 		// check fills/rejections from binance
 		// checks for acknowledgements outgoing orders were success
 		// place new orders from intent queue
-		auto pIntent = intentQueue.tryPop();
-		if (!pIntent) {
+		const OrderIntent* intent = intentQueue.front();
+		if (!intent) {
 			continue; // empty
 		}
-		OrderIntent intent = *pIntent;
-		if (intent.type == IntentType::PLACE) {
-			sendOrder(intent, positionView, sendQueue);
+		if (intent->type == IntentType::PLACE) {
+			sendOrder(*intent, positionView, sendQueue);
 		} else {
-			cancelOpenOrders(intent, sendQueue);
+			cancelOpenOrders(*intent, sendQueue);
 		}
+		intentQueue.pop();  // release the slot only after we're done reading it
 	}
 }

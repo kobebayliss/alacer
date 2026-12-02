@@ -35,6 +35,7 @@ namespace EventHandler {
 		RawMessage* raw = eventQueue.claim(); 
 		if (!raw) {
 			std::cout << "QUEUE FULL: DROPPING MESSAGE.\n";
+			return;
 		}
 		raw->timestamp = std::chrono::steady_clock::now();
 		raw->length = std::min(msg->str.size(), sizeof(raw->data));
@@ -53,7 +54,12 @@ namespace EventHandler {
 		const rapidjson::Value& eventDetails = doc["event"];
 		if (!eventDetails.HasMember("e") || std::string_view(eventDetails["e"].GetString()) != "executionReport") return;
 
-		OrderUpdate u{};
+		OrderUpdate* u = updateQueue.claim();  // write straight into the queue slot; only published once fully built
+		if (!u) {
+			std::cout << "UPDATE QUEUE FULL: DROPPING UPDATE.\n";
+			return;
+		}
+		*u = OrderUpdate{};  // zero the slot so clientOrderId is null-terminated
 		const rapidjson::Value& origId = eventDetails["C"];
 		const rapidjson::Value& clientOrderId = (origId.IsString() && origId.GetStringLength() > 0) ? origId : eventDetails["c"];
 		uint32_t n;
@@ -62,22 +68,20 @@ namespace EventHandler {
 		} else {
 			n = clientOrderId.GetStringLength();
 		}
-		memcpy(u.clientOrderId, clientOrderId.GetString(), n);
+		memcpy(u->clientOrderId, clientOrderId.GetString(), n);
 		auto side = parseSide(eventDetails["S"].GetString());
 		auto state = parseState(eventDetails["X"].GetString());
 		if (!side || !state) {
-			std::cout << "UNKNOWN EVENT" << u.clientOrderId << '\n';
+			std::cout << "UNKNOWN EVENT" << u->clientOrderId << '\n';
 			return;
 		}
-		u.side = *side;
-		u.newState = *state;
-		u.filledPrice = std::stod(eventDetails["L"].GetString());
-		u.totalFilledVolume = std::stod(eventDetails["z"].GetString());
-		u.timestamp = eventDetails["E"].GetUint64();
+		u->side = *side;
+		u->newState = *state;
+		u->filledPrice = std::stod(eventDetails["L"].GetString());
+		u->totalFilledVolume = std::stod(eventDetails["z"].GetString());
+		u->timestamp = eventDetails["E"].GetUint64();
 		// add to update stream queue (consumed by OMS thread)
-		outputFile << u.clientOrderId << '\n' << eventDetails["X"].GetString() << '\n' << u.filledPrice << '\n' << u.totalFilledVolume << '\n' << u.timestamp << std::endl;
-		if (!updateQueue.tryPush(u)) {
-			std::cout << "UPDATE QUEUE FULL: DROPPING UPDATE.\n";
-		}
+		outputFile << u->clientOrderId << '\n' << eventDetails["X"].GetString() << '\n' << u->filledPrice << '\n' << u->totalFilledVolume << '\n' << u->timestamp << std::endl;
+		updateQueue.publish();
 	}
 }

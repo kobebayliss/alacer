@@ -72,10 +72,12 @@ void strategyLoop(OrderBook &ob, SPSCQueue<RawMessage, CAPACITY> &eventQueue, SP
 			targetPosition = MAX_POSITION * signalStrength;
 			if (regime != Regime::BULLISH) {
 				if (snapshot.workingSellQty > EPSILON) {
-					OrderIntent cancelSellOrders{0, 0, timestamp, Side::SELL, IntentType::CANCEL};
-					if (!intentQueue.tryPush(cancelSellOrders)) {
+					if (OrderIntent* slot = intentQueue.claim()) {
+						*slot = OrderIntent{0, 0, timestamp, Side::SELL, IntentType::CANCEL};
+						intentQueue.publish();
+					} else {
 						std::cout << "QUEUE FULL: DROPPING ORDER.\n";
-					} 
+					}
 				}
 			}
 			regime = Regime::BULLISH;
@@ -83,10 +85,12 @@ void strategyLoop(OrderBook &ob, SPSCQueue<RawMessage, CAPACITY> &eventQueue, SP
 			targetPosition = 0;
 			if (regime != Regime::BEARISH) {
 				if (snapshot.workingBuyQty > EPSILON) {
-					OrderIntent cancelBuyOrders{0, 0, timestamp, Side::BUY, IntentType::CANCEL};
-					if (!intentQueue.tryPush(cancelBuyOrders)) {
+					if (OrderIntent* slot = intentQueue.claim()) {
+						*slot = OrderIntent{0, 0, timestamp, Side::BUY, IntentType::CANCEL};
+						intentQueue.publish();
+					} else {
 						std::cout << "QUEUE FULL: DROPPING ORDER.\n";
-					} 
+					}
 				}
 			}
 			regime = Regime::BEARISH;
@@ -103,10 +107,12 @@ void strategyLoop(OrderBook &ob, SPSCQueue<RawMessage, CAPACITY> &eventQueue, SP
 			double qty = std::min({diff, topKAsks.first[0].second * LIQ_FRACTION});
 			qty = std::floor(qty / QTY_STEP + EPSILON) * QTY_STEP;
 			if (qty < MIN_ORDER_QTY || qty * price < MIN_NOTIONAL) continue;
-			OrderIntent orderDetails{price, qty, timestamp, Side::BUY, IntentType::PLACE};
-			if (!intentQueue.tryPush(orderDetails)) {
+			if (OrderIntent* slot = intentQueue.claim()) {
+				*slot = OrderIntent{price, qty, timestamp, Side::BUY, IntentType::PLACE};
+				intentQueue.publish();
+			} else {
 				std::cout << "QUEUE FULL: DROPPING ORDER.\n";
-			} 
+			}
 		} else if (diff < -MIN_DIFF) {
 			const double sellable = snapshot.quantityHeld - snapshot.workingSellQty;
 			const double price = topKAsks.first[0].first;
@@ -114,10 +120,12 @@ void strategyLoop(OrderBook &ob, SPSCQueue<RawMessage, CAPACITY> &eventQueue, SP
 			double qty = std::min({-diff, sellable, topKBids.first[0].second * LIQ_FRACTION});
 			qty = std::floor(qty / QTY_STEP + EPSILON) * QTY_STEP;
 			if (qty < MIN_ORDER_QTY || qty * price < MIN_NOTIONAL) continue;
-			OrderIntent orderDetails{price, qty, timestamp, Side::SELL, IntentType::PLACE};
-			if (!intentQueue.tryPush(orderDetails)) {
+			if (OrderIntent* slot = intentQueue.claim()) {
+				*slot = OrderIntent{price, qty, timestamp, Side::SELL, IntentType::PLACE};
+				intentQueue.publish();
+			} else {
 				std::cout << "QUEUE FULL: DROPPING ORDER.\n";
-			} 
+			}
 		}
 		std::cout << "imb=" << imbalance << "\ndepth=" << depth << "\ntarget position=" << targetPosition << '\n';
 	}
