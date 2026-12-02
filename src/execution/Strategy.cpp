@@ -46,11 +46,12 @@ void strategyLoop(OrderBook &ob, SPSCQueue<RawMessage, CAPACITY> &eventQueue, SP
 	while (running) {
 		bool changed = false;
 		std::chrono::steady_clock::time_point timestamp;
-		while (auto event = eventQueue.tryPop()) {
+		while (RawMessage* event = eventQueue.front()) {
 			if (updateBook(ob, *event, lastUpdateId)) {
 				changed = true;
 			}
 			timestamp = event->timestamp;
+			eventQueue.pop();
 		}
 		if (!changed) continue;
 

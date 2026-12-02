@@ -37,7 +37,6 @@ public:
 			tailCached = tail.load(std::memory_order_acquire);
 			if (h - tailCached == roundedCapacity) return false;
 		}
-
 		buffer[h & (roundedCapacity - 1)] = item;
 		head.store(h + 1, std::memory_order_release);
 		return true;
@@ -53,5 +52,29 @@ public:
 		T item = buffer[t & (roundedCapacity - 1)];
 		tail.store(t + 1, std::memory_order_release);
 		return item;
+	}
+	[[nodiscard]] T* claim() noexcept {
+		uint64_t h = head.load(std::memory_order_relaxed);
+		if (h - tailCached == roundedCapacity) {
+			tailCached = tail.load(std::memory_order_acquire);
+			if (h - tailCached == roundedCapacity) return nullptr;
+		}
+		return &buffer[h & (roundedCapacity - 1)];
+	}
+	void publish() noexcept {
+		head.store(head.load(std::memory_order_relaxed) + 1, std::memory_order_release);
+	}
+	[[nodiscard]] T* front() noexcept {
+		uint64_t t = tail.load(std::memory_order_relaxed);
+		if (t == headCached) {
+			headCached = head.load(std::memory_order_acquire);
+			if (t == headCached) {
+				return nullptr;
+			}
+		}
+		return &buffer[t & (roundedCapacity - 1)];
+	}
+	void pop() noexcept {
+		tail.store(tail.load(std::memory_order_relaxed) + 1, std::memory_order_release);
 	}
 };

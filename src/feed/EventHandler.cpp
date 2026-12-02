@@ -32,13 +32,14 @@ namespace EventHandler {
 		if (msg->type != ix::WebSocketMessageType::Message) {
 			return;
 		}
-		RawMessage raw{};
-		raw.timestamp = std::chrono::steady_clock::now();
-		raw.length = std::min(msg->str.size(), sizeof(raw.data));
-		memcpy(raw.data, msg->str.data(), raw.length);
-		if (!eventQueue.tryPush(raw)) {
+		RawMessage* raw = eventQueue.claim(); 
+		if (!raw) {
 			std::cout << "QUEUE FULL: DROPPING MESSAGE.\n";
 		}
+		raw->timestamp = std::chrono::steady_clock::now();
+		raw->length = std::min(msg->str.size(), sizeof(raw->data));
+		memcpy(raw->data, msg->str.data(), raw->length);
+		eventQueue.publish();
 	}
 	void handleUserDataUpdate(const ix::WebSocketMessagePtr& msg, SPSCQueue<OrderUpdate, CAPACITY>& updateQueue, std::ofstream& outputFile) { 
 		if (msg->type != ix::WebSocketMessageType::Message) return;
