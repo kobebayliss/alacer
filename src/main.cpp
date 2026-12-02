@@ -12,7 +12,6 @@
 #include "backtesting/BacktestDataFeed.hpp"
 #include "book/OrderBookBuilder.hpp"
 #include "book/OrderBook.hpp"
-#include "book/OrderBookDisplay.hpp"
 #include "feed/BinanceAuth.hpp"
 #include "feed/EventHandler.hpp"
 #include "ixwebsocket/IXWebSocketMessage.h"
@@ -20,18 +19,14 @@
 #include "types/RawMessage.hpp"
 #include "types/OrderTypes.hpp"
 #include "types/WebSocketClient.hpp"
-#include "feed/BookUpdater.hpp"
 #include "execution/Strategy.hpp"
 #include "execution/OrderSender.hpp"
 #include "execution/OrderManager.hpp"
 
 const bool BACKTESTING_MODE = false;
 
-// wake threads waiting on updated
-static void signalShutdown(OrderBook& ob, std::atomic<bool>& running) {
+static void signalShutdown(std::atomic<bool>& running) {
 	running = false;
-	ob.updated.store(true, std::memory_order_release);
-	ob.updated.notify_all();
 }
 
 static void cancelAllOpenOrders() {
@@ -133,15 +128,13 @@ static void runBacktest(OrderBook& ob, SPSCQueue<RawMessage, CAPACITY>& eventQue
 	std::atomic<bool> running = true;
 	std::atomic<PositionView> positionView{PositionView{}};
 	auto producer = std::async(std::launch::async, backtestJsonFile, std::ref(dataFile), std::ref(eventQueue));
-	auto consumer = std::async(std::launch::async, bookUpdater, std::ref(eventQueue), std::ref(ob), std::ref(running), lastUpdateId, static_cast<std::ofstream*>(nullptr));
-	std::thread strategy(strategyLoop, std::ref(ob), std::ref(intentQueue), std::ref(positionView), std::ref(running));
+	std::thread strategy(strategyLoop, std::ref(ob), std::ref(eventQueue), std::ref(intentQueue), std::ref(positionView), lastUpdateId, std::ref(running));
 
 	std::cin.get();
-	signalShutdown(ob, running);
+	signalShutdown(running);
 	strategy.join();
 
 	std::cout << "producer writes: " << producer.get() << '\n';
-	std::cout << "consumer reads: "  << consumer.get() << '\n';
 
 	fclose(dataFile);
 }
@@ -201,23 +194,21 @@ static void runLive(OrderBook& ob, SPSCQueue<RawMessage, CAPACITY>& eventQueue, 
 	std::atomic<PositionView> positionView{PositionView{}};
 	positionView.store(PositionView{balances.first.first, 0, 0}, std::memory_order_release);
 	double midPrice = (ob.getTopLevel(Side::SELL).first + ob.getTopLevel(Side::BUY).first) / 2;
-	auto consumer = std::async(std::launch::async, bookUpdater, std::ref(eventQueue), std::ref(ob), std::ref(running), lastUpdateId, &depthStream.outputFile);
 	// std::thread display(OrderBookDisplay::printLoop, std::ref(ob), std::ref(running));
-	std::thread strategy(strategyLoop, std::ref(ob), std::ref(intentQueue), std::ref(positionView), std::ref(running));
+	std::thread strategy(strategyLoop, std::ref(ob), std::ref(eventQueue), std::ref(intentQueue), std::ref(positionView), lastUpdateId, std::ref(running));
 	std::thread manager(orderManager, std::ref(intentQueue), std::ref(sendQueue), std::ref(updateQueue), std::ref(positionView), midPrice, std::ref(running));
 	std::thread sender(orderSender, std::ref(sendQueue), std::ref(running));
 
 	std::cin.get();
 	depthStream.closeConnection();
 	userDataStream.closeConnection();
-	signalShutdown(ob, running);
+	signalShutdown(running);
 	strategy.join();
 	// display.join();
 	manager.join();
 	sender.join();
 
 	std::cout << "producer writes: " << depthStream.produced << '\n';
-	std::cout << "consumer reads: "  << consumer.get() << '\n';
 }
 
 int main() {

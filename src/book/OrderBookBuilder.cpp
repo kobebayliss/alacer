@@ -1,9 +1,12 @@
 #include <cpr/cpr.h>
-#include <rapidjson/document.h>
 #include <iostream>
-#include <fstream>
 #include "OrderBookBuilder.hpp"
-#include "../feed/BookUpdater.hpp"
+
+void addToOrderbook(OrderBook& ob, const rapidjson::Value& orders, Side side) {
+	for (const auto& order : orders.GetArray()) {
+		ob.applyDelta(std::stod(order[0].GetString()), std::stod(order[1].GetString()), side);
+	}
+}
 
 uint64_t buildInitialOrderbook(OrderBook& ob, std::string& data) {
 	if (data[0] == '\0') { // NOT backesting (else we pass the OB initial state)

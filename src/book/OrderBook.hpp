@@ -1,10 +1,8 @@
 #pragma once
-#include <chrono>
 #include <vector>
 #include <map>
 #include <mutex>
 #include <string>
-#include <atomic>
 #include "../types/PriceLevel.hpp"
 #include "../types/Side.hpp"
 
@@ -18,8 +16,6 @@ class OrderBook {
 
 public:
 	std::string instrument;
-	std::atomic<bool> updated;
-	std::atomic<std::chrono::steady_clock::time_point> lastUpdateTime;
 
 	explicit OrderBook(std::string instrument);
 	// rule of 5 functions
@@ -40,9 +36,6 @@ public:
 
 	// O(log n) - can be made O(1)
 	double getVolumeAtPrice(double price, Side side) const;
-
-	// O(1)
-	void notifyUpdate(const std::chrono::steady_clock::time_point& updateTime);
 
 	// O(1)
 	void clear();

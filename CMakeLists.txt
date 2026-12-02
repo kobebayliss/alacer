@@ -37,7 +37,6 @@ add_executable(alacer
     src/book/OrderBookBuilder.cpp
     src/book/OrderBookDisplay.cpp
     src/feed/EventHandler.cpp
-    src/feed/BookUpdater.cpp
     src/feed/BinanceAuth.cpp
     src/execution/Strategy.cpp
     src/execution/OrderManager.cpp

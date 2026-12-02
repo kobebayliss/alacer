@@ -1,11 +1,10 @@
-#include <atomic>
 #include <format>
 #include <mutex>
 #include <stdexcept>
 #include <utility>
 #include "OrderBook.hpp"
 
-OrderBook::OrderBook(std::string instrument) : instrument(std::move(instrument)), updated(false) {};
+OrderBook::OrderBook(std::string instrument) : instrument(std::move(instrument)) {};
 OrderBook::~OrderBook() = default;
 
 OrderBook::OrderBook(const OrderBook& other) {
@@ -103,12 +102,6 @@ double OrderBook::getVolumeAtPrice(double price, Side side) const {
 		throw std::invalid_argument(std::format("No orders at price {}", price));
 	}
 	return it->second.volume;
-}
-
-void OrderBook::notifyUpdate(const std::chrono::steady_clock::time_point& updateTime) {
-	lastUpdateTime.store(updateTime, std::memory_order_relaxed);
-	updated.store(true, std::memory_order_release);
-	updated.notify_one();
 }
 
 void OrderBook::clear() {
