@@ -126,12 +126,12 @@ std::string signEd25519Base64(const std::string& privateKeyPath, const std::stri
 
 std::string generateRequestId() {
     static std::random_device rd;
-    static auto seed_data = std::array<int, std::mt19937::state_size>{};
+    static auto seedData = std::array<int, std::mt19937::state_size>{};
     static bool seeded = [] {
-        std::generate(seed_data.begin(), seed_data.end(), std::ref(rd));
+        std::generate(seedData.begin(), seedData.end(), std::ref(rd));
         return true;
     }();
-    static std::seed_seq seq(seed_data.begin(), seed_data.end());
+    static std::seed_seq seq(seedData.begin(), seedData.end());
     static std::mt19937 generator(seq);
     static uuids::uuid_random_generator gen(generator);
 

@@ -32,22 +32,22 @@ namespace OrderBookDisplay {
 		}
 	}
 	void print(const OrderBook& ob) {
-		std::vector<std::pair<double, double>> bids = ob.get_top_k_levels(DEPTH, Side::BUY).first;
-		std::vector<std::pair<double, double>> asks = ob.get_top_k_levels(DEPTH, Side::SELL).first;
-		std::string ob_display;
+		std::vector<std::pair<double, double>> bids = ob.getTopKLevels(DEPTH, Side::BUY).first;
+		std::vector<std::pair<double, double>> asks = ob.getTopKLevels(DEPTH, Side::SELL).first;
+		std::string obDisplay;
 		for (size_t i = 0; i < DEPTH; i++) {
-			ob_display = ob_display + formatLine(bids[i].first, bids[i].second, asks[i].first, asks[i].second);
+			obDisplay = obDisplay + formatLine(bids[i].first, bids[i].second, asks[i].first, asks[i].second);
 		}
 
 		std::cout << formatHeader();
-		std::cout << ob_display;
+		std::cout << obDisplay;
 	}
 	void printTopOfBook(const OrderBook& ob) {
-		auto bid = ob.get_top_level(Side::BUY);
-		auto ask = ob.get_top_level(Side::SELL);
-		std::string top_display = formatLine(bid.first, bid.second, ask.first, ask.second);
+		auto bid = ob.getTopLevel(Side::BUY);
+		auto ask = ob.getTopLevel(Side::SELL);
+		std::string topDisplay = formatLine(bid.first, bid.second, ask.first, ask.second);
 
 		std::cout << formatHeader();
-		std::cout << top_display;
+		std::cout << topDisplay;
 	}
 }

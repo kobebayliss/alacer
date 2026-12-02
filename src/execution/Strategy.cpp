@@ -25,16 +25,16 @@ void strategyLoop(OrderBook &ob, SPSCQueue<OrderIntent, CAPACITY>& intentQueue, 
 		if (!running) [[unlikely]] break;
 
 		const size_t k = 5;
-		auto top_k_bids = ob.get_top_k_levels(k, Side::BUY);
-		auto top_k_asks = ob.get_top_k_levels(k, Side::SELL);
-		if (top_k_bids.first.empty() || top_k_asks.first.empty()) continue;
-		double bid_volume = top_k_bids.second;
-		double ask_volume = top_k_asks.second;
-		double depth = bid_volume + ask_volume;
+		auto topKBids = ob.getTopKLevels(k, Side::BUY);
+		auto topKAsks = ob.getTopKLevels(k, Side::SELL);
+		if (topKBids.first.empty() || topKAsks.first.empty()) continue;
+		double bidVolume = topKBids.second;
+		double askVolume = topKAsks.second;
+		double depth = bidVolume + askVolume;
 		PositionView snapshot = positionView.load(std::memory_order_acquire);
 		if (depth < MIN_DEPTH) continue;
 
-		double imbalance = (bid_volume - ask_volume) / depth;
+		double imbalance = (bidVolume - askVolume) / depth;
 		double targetPosition;
 		if (imbalance > IMB_THRESHOLD) {
 			const double signalStrength = (imbalance - IMB_THRESHOLD) / (1.0 - IMB_THRESHOLD);
@@ -42,7 +42,7 @@ void strategyLoop(OrderBook &ob, SPSCQueue<OrderIntent, CAPACITY>& intentQueue, 
 			if (regime != Regime::BULLISH) {
 				if (snapshot.workingSellQty > EPSILON) {
 					OrderIntent cancelSellOrders{0, 0, lastUpdateTime, Side::SELL, IntentType::CANCEL};
-					if (!intentQueue.try_push(cancelSellOrders)) {
+					if (!intentQueue.tryPush(cancelSellOrders)) {
 						std::cout << "QUEUE FULL: DROPPING ORDER.\n";
 					} 
 				}
@@ -53,7 +53,7 @@ void strategyLoop(OrderBook &ob, SPSCQueue<OrderIntent, CAPACITY>& intentQueue, 
 			if (regime != Regime::BEARISH) {
 				if (snapshot.workingBuyQty > EPSILON) {
 					OrderIntent cancelBuyOrders{0, 0, lastUpdateTime, Side::BUY, IntentType::CANCEL};
-					if (!intentQueue.try_push(cancelBuyOrders)) {
+					if (!intentQueue.tryPush(cancelBuyOrders)) {
 						std::cout << "QUEUE FULL: DROPPING ORDER.\n";
 					} 
 				}
@@ -67,24 +67,24 @@ void strategyLoop(OrderBook &ob, SPSCQueue<OrderIntent, CAPACITY>& intentQueue, 
 		const double exposure = snapshot.quantityHeld + snapshot.workingBuyQty;
 		const double diff = targetPosition - exposure;
 		if (diff > MIN_DIFF) {
-			const double price = top_k_bids.first[0].first;
+			const double price = topKBids.first[0].first;
 			// determines qty to buy whilst ensuring we dont walk the book by comparing top ask qty
-			double qty = std::min({diff, top_k_asks.first[0].second * LIQ_FRACTION});
+			double qty = std::min({diff, topKAsks.first[0].second * LIQ_FRACTION});
 			qty = std::floor(qty / QTY_STEP + EPSILON) * QTY_STEP;
 			if (qty < MIN_ORDER_QTY || qty * price < MIN_NOTIONAL) continue;
 			OrderIntent orderDetails{price, qty, lastUpdateTime, Side::BUY, IntentType::PLACE};
-			if (!intentQueue.try_push(orderDetails)) {
+			if (!intentQueue.tryPush(orderDetails)) {
 				std::cout << "QUEUE FULL: DROPPING ORDER.\n";
 			} 
 		} else if (diff < -MIN_DIFF) {
 			const double sellable = snapshot.quantityHeld - snapshot.workingSellQty;
-			const double price = top_k_asks.first[0].first;
+			const double price = topKAsks.first[0].first;
 			// determines qty to sell whilst ensuring we dont walk the book by comparing top bid qty
-			double qty = std::min({-diff, sellable, top_k_bids.first[0].second * LIQ_FRACTION});
+			double qty = std::min({-diff, sellable, topKBids.first[0].second * LIQ_FRACTION});
 			qty = std::floor(qty / QTY_STEP + EPSILON) * QTY_STEP;
 			if (qty < MIN_ORDER_QTY || qty * price < MIN_NOTIONAL) continue;
 			OrderIntent orderDetails{price, qty, lastUpdateTime, Side::SELL, IntentType::PLACE};
-			if (!intentQueue.try_push(orderDetails)) {
+			if (!intentQueue.tryPush(orderDetails)) {
 				std::cout << "QUEUE FULL: DROPPING ORDER.\n";
 			} 
 		}

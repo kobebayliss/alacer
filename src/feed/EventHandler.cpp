@@ -36,7 +36,7 @@ namespace EventHandler {
 		raw.timestamp = std::chrono::steady_clock::now();
 		raw.length = std::min(msg->str.size(), sizeof(raw.data));
 		memcpy(raw.data, msg->str.data(), raw.length);
-		if (!eventQueue.try_push(raw)) {
+		if (!eventQueue.tryPush(raw)) {
 			std::cout << "QUEUE FULL: DROPPING MESSAGE.\n";
 		}
 	}
@@ -75,7 +75,7 @@ namespace EventHandler {
 		u.timestamp = eventDetails["E"].GetUint64();
 		// add to update stream queue (consumed by OMS thread)
 		outputFile << u.clientOrderId << '\n' << eventDetails["X"].GetString() << '\n' << u.filledPrice << '\n' << u.totalFilledVolume << '\n' << u.timestamp << std::endl;
-		if (!updateQueue.try_push(u)) {
+		if (!updateQueue.tryPush(u)) {
 			std::cout << "UPDATE QUEUE FULL: DROPPING UPDATE.\n";
 		}
 	}

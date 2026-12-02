@@ -5,7 +5,7 @@
 #include "OrderBookBuilder.hpp"
 #include "../feed/BookUpdater.hpp"
 
-uint64_t build_initial_orderbook(OrderBook& ob, std::string& data) {
+uint64_t buildInitialOrderbook(OrderBook& ob, std::string& data) {
 	if (data[0] == '\0') { // NOT backesting (else we pass the OB initial state)
 		cpr::Response r = cpr::Get(
 			cpr::Url{"https://testnet.binance.vision/api/v3/depth"},
@@ -23,12 +23,12 @@ uint64_t build_initial_orderbook(OrderBook& ob, std::string& data) {
 		std::cout << "FAILED TO BUILD ORDER BOOK: " << data << '\n';
 		return 0;
 	}
-	add_to_orderbook(ob, document["bids"], Side::BUY);
-	add_to_orderbook(ob, document["asks"], Side::SELL);
+	addToOrderbook(ob, document["bids"], Side::BUY);
+	addToOrderbook(ob, document["asks"], Side::SELL);
 	return document["lastUpdateId"].GetUint64();
 }
 
-uint64_t build_initial_orderbook(OrderBook& ob) {
+uint64_t buildInitialOrderbook(OrderBook& ob) {
 	std::string data;
-	return build_initial_orderbook(ob, data);
+	return buildInitialOrderbook(ob, data);
 }

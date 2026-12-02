@@ -5,7 +5,7 @@ void BacktestEventHandler::handleMessage(const char* data, size_t length, SPSCQu
 	RawMessage raw{};
 	raw.length = std::min(length, sizeof(raw.data));
 	memcpy(raw.data, data, raw.length);
-	while (!eventQueue.try_push(raw)) {
+	while (!eventQueue.tryPush(raw)) {
 		std::this_thread::yield();
 	}
 }

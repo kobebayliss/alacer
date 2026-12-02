@@ -128,7 +128,7 @@ static void runBacktest(OrderBook& ob, SPSCQueue<RawMessage, CAPACITY>& eventQue
 	}
 
 	std::string bookData = *getBookData(dataFile).get();
-	uint64_t lastUpdateId = build_initial_orderbook(ob, bookData);
+	uint64_t lastUpdateId = buildInitialOrderbook(ob, bookData);
 
 	std::atomic<bool> running = true;
 	std::atomic<PositionView> positionView{PositionView{}};
@@ -193,14 +193,14 @@ static void runLive(OrderBook& ob, SPSCQueue<RawMessage, CAPACITY>& eventQueue, 
 	connectUserDataStream.join();
 
 	std::string snapshotJson;
-	uint64_t lastUpdateId = build_initial_orderbook(ob, snapshotJson);
+	uint64_t lastUpdateId = buildInitialOrderbook(ob, snapshotJson);
 	depthStream.writeSnapshot(snapshotJson);
 
 	std::atomic<bool> running = true;
 	auto balances = getBalances();
 	std::atomic<PositionView> positionView{PositionView{}};
 	positionView.store(PositionView{balances.first.first, 0, 0}, std::memory_order_release);
-	double midPrice = (ob.get_top_level(Side::SELL).first + ob.get_top_level(Side::BUY).first) / 2;
+	double midPrice = (ob.getTopLevel(Side::SELL).first + ob.getTopLevel(Side::BUY).first) / 2;
 	auto consumer = std::async(std::launch::async, bookUpdater, std::ref(eventQueue), std::ref(ob), std::ref(running), lastUpdateId, &depthStream.outputFile);
 	// std::thread display(OrderBookDisplay::printLoop, std::ref(ob), std::ref(running));
 	std::thread strategy(strategyLoop, std::ref(ob), std::ref(intentQueue), std::ref(positionView), std::ref(running));

@@ -122,7 +122,7 @@ static void sendOrder(const OrderIntent& intent, std::atomic<PositionView>& posi
 	positionView.store(PositionView{position.quantityHeld, position.workingBuyQty, position.workingSellQty}, std::memory_order_release);
 	request.intent = intent;
 	memcpy(request.clientOrderId, id.c_str(), id.size() + 1);
-	if (!sendQueue.try_push(request)) {
+	if (!sendQueue.tryPush(request)) {
 		std::cout << "send queue is full.\n";
 	}
 }
@@ -132,7 +132,7 @@ static void cancelOpenOrders(OrderIntent intent, SPSCQueue<OrderRequest, CAPACIT
 	if ((intent.side == Side::BUY && position.workingSellQty < EPSILON) || (intent.side == Side::SELL && position.workingBuyQty < EPSILON)) {
 		OrderIntent cancelAllIntent{0, 0, intent.timestamp, Side::BUY, IntentType::CANCEL_ALL}; // side here is a placeholder
 		OrderRequest cancelAllRequest{cancelAllIntent, {}};
-		if (!sendQueue.try_push(cancelAllRequest)) {
+		if (!sendQueue.tryPush(cancelAllRequest)) {
 			std::cout << "send queue is full.\n";
 			return;
 		}
@@ -151,7 +151,7 @@ static void cancelOpenOrders(OrderIntent intent, SPSCQueue<OrderRequest, CAPACIT
 		OrderRequest cancelRequest{};
 		cancelRequest.intent = intent;
 		memcpy(cancelRequest.clientOrderId, id.c_str(), id.size() + 1);
-		if (!sendQueue.try_push(cancelRequest)) {
+		if (!sendQueue.tryPush(cancelRequest)) {
 			std::cout << "send queue is full.\n";
 			return;
 		}
@@ -168,7 +168,7 @@ void orderManager(SPSCQueue<OrderIntent, CAPACITY>& intentQueue, SPSCQueue<Order
 	if (!positionLog.is_open()) std::cerr << "Failed to open data/position.txt\n";
 	while (running) {
 		updated = false;
-		while (auto update = updateQueue.try_pop()) {
+		while (auto update = updateQueue.tryPop()) {
 			applyUpdate(*update);
 			updated = true;
 		}
@@ -178,7 +178,7 @@ void orderManager(SPSCQueue<OrderIntent, CAPACITY>& intentQueue, SPSCQueue<Order
 		// check fills/rejections from binance
 		// checks for acknowledgements outgoing orders were success
 		// place new orders from intent queue
-		auto pIntent = intentQueue.try_pop();
+		auto pIntent = intentQueue.tryPop();
 		if (!pIntent) {
 			continue; // empty
 		}

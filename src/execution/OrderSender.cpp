@@ -14,7 +14,7 @@ void orderSender(SPSCQueue<OrderRequest, CAPACITY>& sendQueue, std::atomic<bool>
 	std::ofstream outputFile("data/trades.txt");
 	cpr::Header header{{"X-MBX-APIKEY", getBinanceKeys()[0]}};
 	while (running) {
-		auto orderDetails = sendQueue.try_pop();
+		auto orderDetails = sendQueue.tryPop();
 		if (!orderDetails) {
 			continue; // empty
 		}
